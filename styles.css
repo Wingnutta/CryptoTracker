@@ -31,9 +31,15 @@ dialog[open]{display:flex;flex-direction:column}
 #periods button[aria-pressed=true]{background:#eef1f4;color:#111418;font-weight:600}
 .value{text-align:right}
 .value span{display:block}
-.change{font-size:13px;font-variant-numeric:tabular-nums}
-.up .value{color:#2ebd85}
-.down .value{color:#f6465d}
+.up .price{color:#2ebd85}
+.down .price{color:#f6465d}
+li{gap:8px;padding-right:10px}
+.grip{width:36px}
+.name{min-width:0;overflow-wrap:anywhere}
+.value small{display:block;color:#8b96a5;font-size:13px;font-variant-numeric:tabular-nums}
+.change{width:76px;flex:none;text-align:center;padding:9px 0;border-radius:8px;background:#2c343f;color:#fff;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.up .change{background:#1f9d6c}
+.down .change{background:#d93a4f}
 /* Keep Add and Remove pinned to the bottom of the screen. */
 body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .actions{position:fixed;left:0;right:0;bottom:0;max-width:none;margin:0;background:#111418;border-top:1px solid #2c343f;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
@@ -43,3 +49,6 @@ body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 #backup button[hidden]{display:none}
 #backup-msg{color:#8b96a5}
 #backup-msg.error{color:#f0b90b}
+/* Make room for the remove button in edit mode. */
+.editing .change{display:none}
+.actions button{white-space:nowrap;padding-left:12px;padding-right:12px}

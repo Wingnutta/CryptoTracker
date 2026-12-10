@@ -73,8 +73,8 @@ function render() {
       showPrices();
     };
     const value = el('span', 'value');
-    value.append(el('span', 'price', '—'), el('small', 'change'));
-    li.append(grip, name, value, remove);
+    value.append(el('span', 'price', '—'), el('small', 'gbp'));
+    li.append(grip, name, value, el('span', 'change'), remove);
     return li;
   }));
 }
@@ -110,6 +110,11 @@ let rateAt = 0;
 let last = null;   // { gbp: {BTC: 123, ...}, at: timestamp }
 let busy = false;
 
+function formatUSDT(v) {
+  const [min, max] = v >= 1000 ? [2, 2] : v >= 1 ? [2, 4] : v >= 0.001 ? [4, 4] : [8, 8];
+  return v.toLocaleString('en-GB', { minimumFractionDigits: min, maximumFractionDigits: max });
+}
+
 async function getJSON(url) {
   const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(r.status);
@@ -125,7 +130,9 @@ function showPrices() {
     const rounded = pct === undefined ? 0 : Number(pct.toFixed(2));
     li.classList.toggle('up', rounded > 0);
     li.classList.toggle('down', rounded < 0);
-    li.querySelector('.price').textContent = v === undefined ? '—' : formatGBP(v);
+    const usdt = last?.usdt?.[id];
+    li.querySelector('.price').textContent = usdt === undefined ? '—' : formatUSDT(usdt);
+    li.querySelector('.gbp').textContent = v === undefined ? '' : formatGBP(v);
     li.querySelector('.change').textContent = pct === undefined ? '' : (rounded > 0 ? '+' : '') + rounded.toFixed(2) + '%';
   }
 }
@@ -168,13 +175,14 @@ async function refresh() {
     try { prices = await getPrices(asked); } catch (e) { throw new Error('Binance'); }
     // The period was changed while waiting, so this answer is out of date.
     if (asked !== period) { setTimeout(refresh); return; }
-    const gbp = {}, change = {};
+    const usdt = {}, gbp = {}, change = {};
     for (const p of prices) {
       const id = p.symbol.replace(/USDT$/, '');
+      usdt[id] = Number(p.lastPrice);
       gbp[id] = Number(p.lastPrice) * rate;
       change[id] = Number(p.priceChangePercent);
     }
-    last = { gbp, change, period: asked, at: Date.now() };
+    last = { usdt, gbp, change, period: asked, at: Date.now() };
     try { localStorage.setItem(LAST_KEY, JSON.stringify(last)); } catch {}
     showPrices();
     status.textContent = 'Binance, updated ' + lastTime();
