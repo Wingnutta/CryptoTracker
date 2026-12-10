@@ -2,7 +2,8 @@
 body{background:#111418;color:#eef1f4;font:17px system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 24px}
 header{padding:20px 0 12px}
 h1{font-size:24px}
-header p{color:#f0b90b;font-size:14px;margin-top:4px}
+header p{color:#8b96a5;font-size:14px;margin-top:4px}
+header p.stale{color:#f0b90b}
 ul{list-style:none;max-width:520px}
 li{display:flex;align-items:center;gap:12px;background:#1b2027;border-radius:12px;margin-bottom:8px;padding-right:16px;min-height:64px}
 li.dragging{background:#2c343f;box-shadow:0 6px 18px #0008}

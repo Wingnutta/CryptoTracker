@@ -1,15 +1,20 @@
-// Tokens to show. Edit this list to add or remove one.
-// Prices are placeholders until a live source is added.
+// Tokens to show. Edit this list to add or remove one (Binance symbol, without USDT).
 const TOKENS = [
-  { id: 'BTC',  name: 'Bitcoin',     gbp: 37213.10 },
-  { id: 'TRX',  name: 'TRON',        gbp: 0.2083 },
-  { id: 'XRP',  name: 'XRP',         gbp: 0.6230 },
-  { id: 'ADA',  name: 'Cardano',     gbp: 0.1001 },
-  { id: 'BNB',  name: 'BNB',         gbp: 345.12 },
-  { id: 'CAKE', name: 'PancakeSwap', gbp: 1.04 },
-  { id: 'BTTC', name: 'BitTorrent',  gbp: 0.00000026 },
-  { id: 'SOL',  name: 'Solana',      gbp: 46.50 },
+  { id: 'BTC',  name: 'Bitcoin' },
+  { id: 'TRX',  name: 'TRON' },
+  { id: 'XRP',  name: 'XRP' },
+  { id: 'ADA',  name: 'Cardano' },
+  { id: 'BNB',  name: 'BNB' },
+  { id: 'CAKE', name: 'PancakeSwap' },
+  { id: 'BTTC', name: 'BitTorrent' },
+  { id: 'SOL',  name: 'Solana' },
 ];
+// Binance gives prices in USDT (about 1 US dollar); these are converted to GBP.
+const PRICES_URL = 'https://data-api.binance.vision/api/v3/ticker/price?symbols=' +
+  encodeURIComponent(JSON.stringify(TOKENS.map(t => t.id + 'USDT')));
+const RATE_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=GBP';
+const REFRESH_MS = 10000;
+const LAST_KEY = 'lastPrices';
 const KEY = 'tokenOrder';
 const list = document.getElementById('list');
 
@@ -35,7 +40,7 @@ function render() {
     li.dataset.id = t.id;
     li.innerHTML = `<span class="grip" aria-label="Drag to reorder">≡</span>
       <span class="name">${t.id}<small>${t.name}</small></span>
-      <span class="price">${formatGBP(t.gbp)}</span>`;
+      <span class="price">—</span>`;
     list.append(li);
   }
 }
@@ -65,5 +70,63 @@ function drop() {
 window.addEventListener('pointerup', drop);
 window.addEventListener('pointercancel', drop);
 
+const status = document.getElementById('status');
+let rate = null;   // GBP per USD
+let rateAt = 0;
+let last = null;   // { gbp: {BTC: 123, ...}, at: timestamp }
+let busy = false;
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function showPrices() {
+  for (const li of list.children) {
+    const v = last?.gbp[li.dataset.id];
+    li.querySelector('.price').textContent = v === undefined ? '—' : formatGBP(v);
+  }
+}
+
+function lastTime() {
+  return new Date(last.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+async function refresh() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    // The exchange rate changes once a day, so fetch it at most hourly.
+    if (!rate || Date.now() - rateAt > 3600000) {
+      try {
+        rate = (await getJSON(RATE_URL)).rates.GBP;
+        rateAt = Date.now();
+      } catch (e) {
+        if (!rate) throw new Error('exchange rate');
+      }
+    }
+    let prices;
+    try { prices = await getJSON(PRICES_URL); } catch (e) { throw new Error('Binance'); }
+    const gbp = {};
+    for (const p of prices) gbp[p.symbol.replace(/USDT$/, '')] = Number(p.price) * rate;
+    last = { gbp, at: Date.now() };
+    try { localStorage.setItem(LAST_KEY, JSON.stringify(last)); } catch {}
+    showPrices();
+    status.textContent = 'Binance, updated ' + lastTime();
+    status.classList.remove('stale');
+  } catch (e) {
+    status.textContent = `Can't reach ${e.message}.` + (last ? ' Showing prices from ' + lastTime() : '');
+    status.classList.add('stale');
+  } finally {
+    busy = false;
+  }
+}
+
 render();
+try { last = JSON.parse(localStorage.getItem(LAST_KEY)); } catch {}
+showPrices();
+refresh();
+setInterval(refresh, REFRESH_MS);
+document.addEventListener('visibilitychange', refresh);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
