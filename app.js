@@ -72,7 +72,9 @@ function render() {
       render();
       showPrices();
     };
-    li.append(grip, name, el('span', 'price', '—'), remove);
+    const value = el('span', 'value');
+    value.append(el('span', 'price', '—'), el('small', 'change'));
+    li.append(grip, name, value, remove);
     return li;
   }));
 }
@@ -116,8 +118,15 @@ async function getJSON(url) {
 
 function showPrices() {
   for (const li of list.children) {
-    const v = last?.gbp[li.dataset.id];
+    const id = li.dataset.id;
+    const v = last?.gbp[id];
+    // Only show a change that belongs to the period now selected.
+    const pct = last?.period === period ? last.change?.[id] : undefined;
+    const rounded = pct === undefined ? 0 : Number(pct.toFixed(2));
+    li.classList.toggle('up', rounded > 0);
+    li.classList.toggle('down', rounded < 0);
     li.querySelector('.price').textContent = v === undefined ? '—' : formatGBP(v);
+    li.querySelector('.change').textContent = pct === undefined ? '' : (rounded > 0 ? '+' : '') + rounded.toFixed(2) + '%';
   }
 }
 
@@ -125,15 +134,19 @@ function lastTime() {
   return new Date(last.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-async function getPrices() {
-  const wanted = tokens.map(t => t.id + 'USDT');
+// Price and change over the chosen period, for every token in the list.
+async function getPrices(period) {
+  let wanted = tokens.map(t => t.id + 'USDT');
   if (!wanted.length) return [];
+  const url = symbols => BINANCE + 'ticker?windowSize=' + period + '&symbols=' + encodeURIComponent(JSON.stringify(symbols));
   try {
-    return await getJSON(BINANCE + 'ticker/price?symbols=' + encodeURIComponent(JSON.stringify(wanted)));
+    return await getJSON(url(wanted));
   } catch (e) {
-    // One delisted token makes Binance reject the whole request, so fetch everything.
+    // One delisted token makes Binance reject the whole request, so drop unknown ones.
     if (e.message !== '400') throw e;
-    return (await getJSON(BINANCE + 'ticker/price')).filter(p => wanted.includes(p.symbol));
+    const known = new Set((await getJSON(BINANCE + 'ticker/price')).map(p => p.symbol));
+    wanted = wanted.filter(x => known.has(x));
+    return wanted.length ? getJSON(url(wanted)) : [];
   }
 }
 
@@ -151,10 +164,17 @@ async function refresh() {
       }
     }
     let prices;
-    try { prices = await getPrices(); } catch (e) { throw new Error('Binance'); }
-    const gbp = {};
-    for (const p of prices) gbp[p.symbol.replace(/USDT$/, '')] = Number(p.price) * rate;
-    last = { gbp, at: Date.now() };
+    const asked = period;
+    try { prices = await getPrices(asked); } catch (e) { throw new Error('Binance'); }
+    // The period was changed while waiting, so this answer is out of date.
+    if (asked !== period) { setTimeout(refresh); return; }
+    const gbp = {}, change = {};
+    for (const p of prices) {
+      const id = p.symbol.replace(/USDT$/, '');
+      gbp[id] = Number(p.lastPrice) * rate;
+      change[id] = Number(p.priceChangePercent);
+    }
+    last = { gbp, change, period: asked, at: Date.now() };
     try { localStorage.setItem(LAST_KEY, JSON.stringify(last)); } catch {}
     showPrices();
     status.textContent = 'Binance, updated ' + lastTime();
@@ -165,6 +185,24 @@ async function refresh() {
   } finally {
     busy = false;
   }
+}
+
+// Period for the colour and percentage. Binance calls 24 hours '1d'.
+const PERIODS = { '1m': '1m', '5m': '5m', '1h': '1h', '4h': '4h', '1d': '24h', '7d': '7d' };
+let period = '1d';
+try { if (PERIODS[localStorage.getItem('period')]) period = localStorage.getItem('period'); } catch {}
+const periods = document.getElementById('periods');
+for (const [key, label] of Object.entries(PERIODS)) {
+  const button = el('button', '', label);
+  button.setAttribute('aria-pressed', key === period);
+  button.onclick = () => {
+    period = key;
+    try { localStorage.setItem('period', key); } catch {}
+    for (const b of periods.children) b.setAttribute('aria-pressed', b === button);
+    showPrices();
+    refresh();
+  };
+  periods.append(button);
 }
 
 // Edit mode shows a remove button on each row.

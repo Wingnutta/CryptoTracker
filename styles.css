@@ -26,3 +26,11 @@ dialog[open]{display:flex;flex-direction:column}
 #results button{flex:1;text-align:left;background:none;padding:10px 16px}
 #results small{display:block;color:#8b96a5;font-size:13px}
 #results .note{justify-content:center;color:#8b96a5}
+#periods{display:flex;gap:6px;margin-bottom:12px;max-width:520px}
+#periods button{flex:1;padding:8px 0;font-size:14px}
+#periods button[aria-pressed=true]{background:#eef1f4;color:#111418;font-weight:600}
+.value{text-align:right}
+.value span{display:block}
+.change{font-size:13px;font-variant-numeric:tabular-nums}
+.up .value{color:#2ebd85}
+.down .value{color:#f6465d}
