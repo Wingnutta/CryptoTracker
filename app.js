@@ -1,5 +1,5 @@
-// Tokens to show. Edit this list to add or remove one (Binance symbol, without USDT).
-const TOKENS = [
+// Starting list. After that, add and remove tokens in the app.
+const DEFAULTS = [
   { id: 'BTC',  name: 'Bitcoin' },
   { id: 'TRX',  name: 'TRON' },
   { id: 'XRP',  name: 'XRP' },
@@ -10,12 +10,15 @@ const TOKENS = [
   { id: 'SOL',  name: 'Solana' },
 ];
 // Binance gives prices in USDT (about 1 US dollar); these are converted to GBP.
-const PRICES_URL = 'https://data-api.binance.vision/api/v3/ticker/price?symbols=' +
-  encodeURIComponent(JSON.stringify(TOKENS.map(t => t.id + 'USDT')));
+const BINANCE = 'https://data-api.binance.vision/api/v3/';
+// Every token Binance is currently trading.
+const COINS_URL = BINANCE + 'exchangeInfo?symbolStatus=TRADING&showPermissionSets=false';
+// Binance has no full names, so these come from CoinGecko (250 largest coins).
+const NAMES_URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=250';
 const RATE_URL = 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=GBP';
 const REFRESH_MS = 10000;
 const LAST_KEY = 'lastPrices';
-const KEY = 'tokenOrder';
+const KEY = 'tokens';
 const list = document.getElementById('list');
 
 function formatGBP(v) {
@@ -23,26 +26,55 @@ function formatGBP(v) {
   return '£' + v.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-function loadOrder() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
+function loadTokens() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (Array.isArray(saved)) return saved;
+    // Keep the order saved by the earlier version.
+    const order = JSON.parse(localStorage.getItem('tokenOrder')) || [];
+    const rank = t => { const i = order.indexOf(t.id); return i < 0 ? order.length : i; };
+    return [...DEFAULTS].sort((a, b) => rank(a) - rank(b));
+  } catch { return [...DEFAULTS]; }
+}
+
+let tokens = loadTokens();
+
+function saveTokens() {
+  try { localStorage.setItem(KEY, JSON.stringify(tokens)); } catch {}
 }
 
 function saveOrder() {
   const order = [...list.children].map(li => li.dataset.id);
-  try { localStorage.setItem(KEY, JSON.stringify(order)); } catch {}
+  tokens.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  saveTokens();
+}
+
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
 }
 
 function render() {
-  const order = loadOrder();
-  const rank = t => { const i = order.indexOf(t.id); return i < 0 ? order.length : i; };
-  for (const t of [...TOKENS].sort((a, b) => rank(a) - rank(b))) {
-    const li = document.createElement('li');
+  list.replaceChildren(...tokens.map(t => {
+    const li = el('li', '');
     li.dataset.id = t.id;
-    li.innerHTML = `<span class="grip" aria-label="Drag to reorder">≡</span>
-      <span class="name">${t.id}<small>${t.name}</small></span>
-      <span class="price">—</span>`;
-    list.append(li);
-  }
+    const grip = el('span', 'grip', '≡');
+    grip.setAttribute('aria-label', 'Drag to reorder');
+    const name = el('span', 'name', t.id);
+    name.append(el('small', '', t.name));
+    const remove = el('button', 'remove', '✕');
+    remove.setAttribute('aria-label', 'Remove ' + t.id);
+    remove.onclick = () => {
+      tokens = tokens.filter(x => x.id !== t.id);
+      saveTokens();
+      render();
+      showPrices();
+    };
+    li.append(grip, name, el('span', 'price', '—'), remove);
+    return li;
+  }));
 }
 
 // Drag a row by its handle to reorder. The order is saved on release.
@@ -93,6 +125,18 @@ function lastTime() {
   return new Date(last.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+async function getPrices() {
+  const wanted = tokens.map(t => t.id + 'USDT');
+  if (!wanted.length) return [];
+  try {
+    return await getJSON(BINANCE + 'ticker/price?symbols=' + encodeURIComponent(JSON.stringify(wanted)));
+  } catch (e) {
+    // One delisted token makes Binance reject the whole request, so fetch everything.
+    if (e.message !== '400') throw e;
+    return (await getJSON(BINANCE + 'ticker/price')).filter(p => wanted.includes(p.symbol));
+  }
+}
+
 async function refresh() {
   if (busy || document.hidden) return;
   busy = true;
@@ -107,7 +151,7 @@ async function refresh() {
       }
     }
     let prices;
-    try { prices = await getJSON(PRICES_URL); } catch (e) { throw new Error('Binance'); }
+    try { prices = await getPrices(); } catch (e) { throw new Error('Binance'); }
     const gbp = {};
     for (const p of prices) gbp[p.symbol.replace(/USDT$/, '')] = Number(p.price) * rate;
     last = { gbp, at: Date.now() };
@@ -122,6 +166,72 @@ async function refresh() {
     busy = false;
   }
 }
+
+// Edit mode shows a remove button on each row.
+const editButton = document.getElementById('edit');
+editButton.onclick = () => {
+  const on = list.classList.toggle('editing');
+  editButton.textContent = on ? 'Done' : 'Remove';
+};
+
+// Add screen: search everything Binance trades.
+const picker = document.getElementById('picker');
+const search = document.getElementById('search');
+const results = document.getElementById('results');
+let coins = null;   // [{id, name}]
+
+async function loadCoins() {
+  const [info, named] = await Promise.all([getJSON(COINS_URL), getJSON(NAMES_URL).catch(() => [])]);
+  const names = {};
+  // Largest first, so the biggest coin wins when two share a symbol.
+  for (const c of named) names[c.symbol.toUpperCase()] ??= c.name;
+  for (const t of DEFAULTS) names[t.id] = t.name;
+  return info.symbols
+    .filter(s => s.quoteAsset === 'USDT')
+    .map(s => ({ id: s.baseAsset, name: names[s.baseAsset] || s.baseAsset }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function showResults() {
+  if (!coins) return;
+  const q = search.value.trim().toLowerCase();
+  const have = new Set(tokens.map(t => t.id));
+  const matches = coins.filter(c => !have.has(c.id) && (c.id + ' ' + c.name).toLowerCase().includes(q));
+  // Exact and starting-with matches first.
+  const score = c => c.id.toLowerCase() === q ? 0 : c.id.toLowerCase().startsWith(q) || c.name.toLowerCase().startsWith(q) ? 1 : 2;
+  matches.sort((a, b) => score(a) - score(b));
+  results.replaceChildren(...matches.map(c => {
+    const button = el('button', '', c.id);
+    button.append(el('small', '', c.name));
+    button.onclick = () => {
+      tokens.push(c);
+      saveTokens();
+      render();
+      showPrices();
+      picker.close();
+      refresh();
+    };
+    const li = el('li', '');
+    li.append(button);
+    return li;
+  }));
+  if (!matches.length) results.replaceChildren(el('li', 'note', 'No matches'));
+}
+
+document.getElementById('add').onclick = async () => {
+  search.value = '';
+  picker.showModal();
+  if (coins) return showResults();
+  results.replaceChildren(el('li', 'note', 'Loading tokens…'));
+  try {
+    coins = await loadCoins();
+    showResults();
+  } catch {
+    results.replaceChildren(el('li', 'note', "Can't load the token list. Close and try again."));
+  }
+};
+document.getElementById('close').onclick = () => picker.close();
+search.oninput = showResults;
 
 render();
 try { last = JSON.parse(localStorage.getItem(LAST_KEY)); } catch {}

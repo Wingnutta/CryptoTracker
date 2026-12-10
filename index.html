@@ -7,7 +7,7 @@
 <title>Crypto Tracker</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <header>
@@ -15,6 +15,17 @@
   <p id="status">Loading prices…</p>
 </header>
 <ul id="list"></ul>
-<script src="app.js?v=2"></script>
+<div class="actions">
+  <button id="add">+ Add token</button>
+  <button id="edit">Remove</button>
+</div>
+<dialog id="picker">
+  <div class="search">
+    <input id="search" type="search" placeholder="Search name or symbol" autocomplete="off">
+    <button id="close">Close</button>
+  </div>
+  <ul id="results"></ul>
+</dialog>
+<script src="app.js?v=3"></script>
 </body>
 </html>
