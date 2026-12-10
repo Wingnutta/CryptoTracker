@@ -38,3 +38,8 @@ dialog[open]{display:flex;flex-direction:column}
 body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .actions{position:fixed;left:0;right:0;bottom:0;max-width:none;margin:0;background:#111418;border-top:1px solid #2c343f;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
 .actions #add{max-width:420px}
+#backup{gap:10px}
+#backup h2{font-size:20px;margin:8px 0}
+#backup button[hidden]{display:none}
+#backup-msg{color:#8b96a5}
+#backup-msg.error{color:#f0b90b}

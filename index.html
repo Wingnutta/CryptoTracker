@@ -7,7 +7,7 @@
 <title>Crypto Tracker</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <header>
@@ -19,6 +19,7 @@
 <div class="actions">
   <button id="add">+ Add token</button>
   <button id="edit">Remove</button>
+  <button id="backup-open">Backup</button>
 </div>
 <dialog id="picker">
   <div class="search">
@@ -27,6 +28,16 @@
   </div>
   <ul id="results"></ul>
 </dialog>
-<script src="app.js?v=5"></script>
+<dialog id="backup">
+  <h2>Backup</h2>
+  <button id="backup-save">Save backup</button>
+  <button id="backup-share" hidden>Share</button>
+  <button id="backup-restore">Restore</button>
+  <button id="backup-close">Close</button>
+  <input id="backup-file" type="file" accept=".json,application/json" hidden>
+  <p id="backup-msg" role="status"></p>
+</dialog>
+<script src="app.js?v=6"></script>
+<script src="backup.js?v=6"></script>
 </body>
 </html>
